@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>附加应用实时图</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+      --bg-primary: var(--color-background-primary, #1b1b1d);
+      --bg-secondary: var(--color-background-secondary, #252529);
+      --bg-tertiary: var(--color-background-tertiary, #2f2f35);
+      --text-primary: var(--color-text-primary, #f2f2f4);
+      --text-secondary: var(--color-text-secondary, #a2a2ab);
+      --text-tertiary: var(--color-text-tertiary, #777782);
+      --border-primary: var(--color-border-primary, rgba(255, 255, 255, 0.1));
+      --border-secondary: var(--color-border-secondary, rgba(255, 255, 255, 0.18));
+      --accent: var(--color-ring-primary, #5b8cff);
+      --success: var(--color-text-success, #4ade80);
+      --danger: var(--color-text-danger, #f87171);
+      --font: var(--font-sans, "Segoe UI", system-ui, -apple-system, sans-serif);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .header-title {
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--success);
+      box-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
+    }
+    .live-dot.paused {
+      background: var(--text-tertiary);
+      box-shadow: none;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--bg-tertiary);
+      border-color: var(--border-secondary);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #fff;
+      font-weight: 500;
+    }
+    button.primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      background: var(--accent);
+    }
+
+    button.attached {
+      background: rgba(74, 222, 128, 0.15);
+      border-color: rgba(74, 222, 128, 0.45);
+      color: var(--success);
+    }
+
+    .hero-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .hero-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .preview-wrap {
+      position: relative;
+      margin-bottom: 22px;
+    }
+
+    .preview-box {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #101012;
+      border: 1px solid var(--border-primary);
+      width: 100%;
+      min-height: 110px;
+      max-height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: zoom-in;
+    }
+
+    .preview-zoom-hint {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(16, 16, 20, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f3f4f6;
+      font-size: 11px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      pointer-events: none;
+      backdrop-filter: blur(6px);
+    }
+
+    .preview-box:hover .preview-zoom-hint {
+      opacity: 1;
+    }
+
+    .preview-annotated-tag {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.9);
+      color: #052e16;
+      font-size: 11px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+
+    .preview-box img.thumb {
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .preview-fade {
+      position: absolute;
+      inset: auto 0 0 0;
+      height: 36px;
+      background: linear-gradient(to bottom, transparent, rgba(16, 16, 18, 0.72));
+      pointer-events: none;
+    }
+
+    .app-icon-badge {
+      position: absolute;
+      left: 50%;
+      bottom: -15px;
+      transform: translateX(-50%);
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px;
+      z-index: 2;
+    }
+
+    .app-icon-badge img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .hero-name {
+      text-align: center;
+      font-size: 15px;
+      font-weight: 600;
+      margin: 0 0 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .hero-sub {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 12px;
+    }
+
+    .hero-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .hero-actions button {
+      justify-content: center;
+      padding: 8px 10px;
+    }
+
+    .status-banner {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: rgba(91, 140, 255, 0.12);
+      border: 1px solid rgba(91, 140, 255, 0.3);
+      color: var(--text-primary);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .status-banner.visible {
+      display: flex;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin: 0 0 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .window-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .window-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+    }
+
+    .window-item:hover {
+      background: var(--bg-tertiary);
+      border-color: var(--border-secondary);
+    }
+
+    .window-item.active {
+      border-color: var(--accent);
+      background: rgba(91, 140, 255, 0.1);
+    }
+
+    .window-thumb-mini {
+      width: 56px;
+      height: 38px;
+      border-radius: 6px;
+      object-fit: contain;
+      background: #101012;
+      flex-shrink: 0;
+      border: 1px solid var(--border-primary);
+    }
+
+    .window-icon-mini {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .window-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .window-proc {
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(91, 140, 255, 0.2);
+      color: #9bb8ff;
+      font-weight: 500;
+    }
+
+    .badge.min {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-tertiary);
+    }
+
+    .window-title {
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .empty {
+      padding: 20px;
+      text-align: center;
+      color: var(--text-secondary);
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      border: 1px dashed var(--border-primary);
+    }
+
+    /* Excalidraw-inspired fullscreen annotation modal */
+    .annotator-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: #121215;
+      display: none;
+      flex-direction: column;
+      user-select: none;
+    }
+    .annotator-modal.open {
+      display: flex;
+    }
+
+    .ann-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 10px;
+      background: #1d1d22;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .ann-tools {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      background: #27272d;
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .ann-tools button {
+      position: relative;
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: #e4e4e7;
+      font-size: 13px;
+      line-height: 1;
+    }
+    .ann-tools button span {
+      font-size: 9px;
+      opacity: 0.6;
+      margin-left: 2px;
+    }
+    .ann-tools button:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .ann-tools button.active {
+      background: #4f46e5;
+      color: #fff;
+    }
+
+    .ann-actions-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .ann-actions-right button {
+      padding: 5px 8px;
+      background: #27272d;
+      border-color: rgba(255, 255, 255, 0.12);
+      color: #e4e4e7;
+    }
+
+    .ann-style-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 6px 10px;
+      background: #18181c;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .ann-colors {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .ann-swatch {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+    }
+    .ann-swatch.active {
+      transform: scale(1.18);
+      border-color: #fff;
+      box-shadow: 0 0 0 2px #4f46e5;
+    }
+
+    .ann-divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .ann-widths {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .ann-width-btn {
+      width: 26px;
+      height: 22px;
+      padding: 0 4px;
+      justify-content: center;
+      background: #27272d;
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+    .ann-width-btn span {
+      display: block;
+      width: 100%;
+      background: #e4e4e7;
+      border-radius: 999px;
+    }
+    .ann-width-btn.active {
+      border-color: #4f46e5;
+      background: rgba(79, 70, 229, 0.25);
+    }
+
+    .ann-toggle {
+      padding: 4px 8px;
+      font-size: 11px;
+      background: #27272d;
+      color: #a1a1aa;
+    }
+    .ann-toggle.active {
+      background: rgba(79, 70, 229, 0.28);
+      border-color: #6366f1;
+      color: #e0e7ff;
+    }
+
+    .ann-stage {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      background-color: #101013;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+
+    #ann-canvas {
+      display: block;
+      touch-action: none;
+    }
+
+    .ann-text-input {
+      position: absolute;
+      display: none;
+      min-width: 160px;
+      max-width: 260px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1.5px solid #6366f1;
+      background: rgba(16, 16, 20, 0.92);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      outline: none;
+      resize: both;
+      z-index: 10;
+    }
+    .ann-text-input.visible {
+      display: block;
+    }
+
+    .ann-zoom-bar {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      background: rgba(29, 29, 34, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 2px;
+      backdrop-filter: blur(8px);
+    }
+    .ann-zoom-bar button {
+      border: none;
+      background: transparent;
+      color: #e4e4e7;
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+    .ann-zoom-bar button:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .ann-bottom-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #1d1d22;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .ann-hint {
+      font-size: 11px;
+      color: #9ca3af;
+    }
+
+    .ann-bottom-btns {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-title">
+      <span id="live-dot" class="live-dot"></span>
+      <span>附加桌面应用</span>
+    </div>
+    <div class="toolbar">
+      <button id="btn-auto" type="button" title="切换实时缩略图自动刷新">实时刷新: 开</button>
+      <button id="btn-refresh" type="button">刷新</button>
+    </div>
+  </div>
+
+  <div id="hero-container"></div>
+
+  <div class="section-title">
+    <span>当前打开的应用窗口</span>
+    <span id="win-count"></span>
+  </div>
+  <div id="list-container" class="window-list"></div>
+
+  <script>/*__INLINE_SCRIPT__*/</script>
+</body>
+</html>

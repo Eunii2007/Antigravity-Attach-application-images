@@ -1,0 +1,12 @@
+{
+  "name": "app-snap",
+  "displayName": "附加应用实时图",
+  "version": "1.0.0",
+  "description": "Attach and live-capture Windows desktop application windows in Antigravity with a Codex-style preview card and /snap shortcut.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "看下我上一个切换的应用窗口界面",
+    "列出当前打开的桌面应用窗口",
+    "打开附加应用实时预览面板"
+  ]
+}
